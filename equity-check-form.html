@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{margin:0}[hidden]{display:none!important}</style>
+<title>Equity check form</title>
+<meta name="claude:search" content="A phone-friendly teacher form for entering and reviewing simulated class totals by activity measure, grade and gender. It has validation, a coverage grid, a record list and CSV copy. No names or individual results are collected.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* layout: one column; sticky simulated-data strip, form, coverage grid, record list */
+:root{--bg:#f2f5f4;--card:#fff;--fg:#14231f;--muted:#53655f;--line:#cdd8d4;--accent:#0b6e5f;--on:#fff;--flag:#ffd54a;--flagfg:#2b2100;--err:#b3261e;
+--head:"Barlow Condensed","Arial Narrow",sans-serif;--body:"Barlow",system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1715;--card:#18221f;--fg:#e8f0ed;--muted:#9db0aa;--line:#30403b;--accent:#4fc7b0;--on:#06231d;--err:#ff8a80;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1715;--card:#18221f;--fg:#e8f0ed;--muted:#9db0aa;--line:#30403b;--accent:#4fc7b0;--on:#06231d;--err:#ff8a80;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:16px/1.45 var(--body)}
+.strip{position:sticky;top:env(safe-area-inset-top,0px);z-index:11;background:var(--flag);color:var(--flagfg);font-weight:600;text-align:center;padding:8px 16px}
+main{max-width:34rem;margin:0 auto;padding-block:20px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:20px}
+main>*{min-width:0}
+h1,h2,h3{font-family:var(--head);margin:0;line-height:1.1}
+h1{font-size:2.2rem}h2{font-size:1.5rem}h3{font-size:1.1rem}
+p{margin:4px 0;color:var(--muted)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;display:grid;gap:14px}
+.card>*{min-width:0}
+label{display:grid;gap:4px;font-weight:600}
+small{font-weight:400;color:var(--muted)}
+select,input{width:100%;min-height:46px;font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px}
+[aria-invalid="true"]{border:2px solid var(--err)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:end}
+button{font:600 1rem var(--body);min-height:44px;border-radius:6px;border:1px solid var(--accent);background:none;color:var(--accent);padding:8px 14px;cursor:pointer}
+button.primary{background:var(--accent);color:var(--on)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.err{color:var(--err);font-weight:600}.err:empty,.ok:empty{display:none}.ok{color:var(--accent);font-weight:600}
+table{width:100%;border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabular-nums}
+th,td{border:1px solid var(--line);text-align:center;padding:3px;font-size:.9rem;overflow-wrap:anywhere}
+td button{width:100%;border:0;padding:4px 0;color:var(--fg)}
+td button.empty{color:var(--muted);font-weight:400}
+ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+li{border-top:1px solid var(--line);padding-top:8px;display:flex;gap:8px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+textarea{width:100%;min-height:8rem;font:13px monospace;background:var(--bg);color:var(--fg)}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@700&display=swap">
+<div class="strip">SIMULATED DATA ONLY. Do not enter real student records.</div>
+<main>
+<header><h1>Equity check</h1><p>Record group totals for one measure, grade and gender at a time. No names, individual fitness results or health details.</p></header>
+
+<form class="card" id="form" novalidate>
+<h2>Add a record</h2>
+<label>Measure<select id="measure"></select><small id="help"></small></label>
+<div class="two"><label>Grade<select id="grade"></select></label><label>Gender group<select id="gender"></select></label></div>
+<div class="two"><label>Students in group<input id="total" inputmode="numeric" autocomplete="off"></label><label>Students who met it<input id="met" inputmode="numeric" autocomplete="off"></label></div>
+<p class="err" id="err" role="alert"></p>
+<p class="ok" id="ok" role="status"></p>
+<button class="primary" type="submit" id="save">Save record</button>
+</form>
+
+<section class="card"><h2>Review by group</h2><p id="progress"></p><p>Tap a cell to enter or change it.</p><div id="grid" style="display:grid;gap:16px"></div></section>
+
+<section class="card"><h2>Saved records</h2><p>Saved in this browser only.</p><ul id="list"></ul>
+<div class="row"><button type="button" id="copy">Copy as CSV</button><button type="button" id="sample">Load examples</button><button type="button" id="clear">Clear all</button></div>
+<p class="ok" id="note" role="status"></p><textarea id="csv" readonly hidden aria-label="CSV data"></textarea></section>
+</main>
+<script>
+// EDIT HERE to match your data note. The form and review grid update themselves.
+const CONFIG = {
+  measures: [
+    {id:"pe", label:"Active in PE lesson", help:"Took part in the main activity"},
+    {id:"equip", label:"Got a turn with equipment", help:"Used balls, bats or other kit at least once"},
+    {id:"club", label:"Joined an optional activity", help:"Lunchtime or after-school session"},
+    {id:"lead", label:"Had a leadership role", help:"Captain, referee or demonstrator"}
+  ],
+  grades: ["Grade 6","Grade 7","Grade 8"],
+  genders: ["Girls","Boys","Another / not said"],
+  minGroup: 5,   // smaller groups could identify a student
+  maxGroup: 500
+};
+const KEY="equity-check-v1", $=id=>document.getElementById(id);
+const fill=(el,items)=>items.forEach(([v,t])=>el.add(new Option(t,v)));
+fill($("measure"),CONFIG.measures.map(m=>[m.id,m.label]));
+fill($("grade"),CONFIG.grades.map(g=>[g,g]));
+fill($("gender"),CONFIG.genders.map(g=>[g,g]));
+const same=(a,b)=>a.measure===b.measure&&a.grade===b.grade&&a.gender===b.gender;
+const label=id=>(CONFIG.measures.find(m=>m.id===id)||{label:id}).label;
+const pct=r=>Math.round(r.met/r.total*100)+"%";
+
+function examples(){ // made-up numbers; two gaps left so the form can be tried
+  const out=[];
+  CONFIG.measures.forEach((m,i)=>CONFIG.grades.forEach((grade,j)=>CONFIG.genders.slice(0,2).forEach((gender,k)=>{
+    const total=18+j*2+k; out.push({measure:m.id,grade,gender,total,met:total-3-((i*3+j*2+(k?0:4))%9)});
+  })));
+  return out.slice(0,-2);
+}
+let records;
+try{records=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!Array.isArray(records)) records=examples();
+const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(records))}catch(e){$("note").textContent="This browser could not save. Records will be lost on reload."}};
+
+function pick(measure,grade,gender){
+  $("measure").value=measure;$("grade").value=grade;$("gender").value=gender;sync();
+  $("form").scrollIntoView();$("total").focus({preventScroll:true});
+}
+function sync(){ // show the saved values for the chosen combination
+  $("help").textContent=CONFIG.measures.find(m=>m.id===$("measure").value).help;
+  const r=records.find(x=>same(x,{measure:$("measure").value,grade:$("grade").value,gender:$("gender").value}));
+  $("total").value=r?r.total:"";$("met").value=r?r.met:"";
+  $("save").textContent=r?"Update record":"Save record";
+  $("err").textContent="";["total","met"].forEach(i=>$(i).removeAttribute("aria-invalid"));
+}
+function el(tag,text,parent){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(parent)parent.append(e);return e}
+function render(){
+  const grid=$("grid");grid.textContent="";let done=0,all=0;
+  CONFIG.measures.forEach(m=>{
+    const box=el("div",null,grid);el("h3",m.label,box);
+    const t=el("table",null,box),h=el("tr",null,t);el("th","",h);
+    CONFIG.genders.forEach(g=>el("th",g,h));
+    CONFIG.grades.forEach(grade=>{
+      const tr=el("tr",null,t);el("th",grade,tr);
+      CONFIG.genders.forEach(gender=>{
+        const r=records.find(x=>same(x,{measure:m.id,grade,gender}));all++;if(r)done++;
+        const b=el("button",r?pct(r):"add",el("td",null,tr));b.type="button";if(!r)b.className="empty";
+        b.setAttribute("aria-label",`${m.label}, ${grade}, ${gender}: ${r?`${r.met} of ${r.total}`:"no record"}`);
+        b.onclick=()=>pick(m.id,grade,gender);
+      });
+    });
+  });
+  $("progress").textContent=`${done} of ${all} groups have a record.`;
+  const list=$("list");list.textContent="";
+  if(!records.length) el("li","No records yet. Add one above or load examples.",list);
+  records.forEach((r,i)=>{
+    const li=el("li",null,list);el("span",`${label(r.measure)} · ${r.grade} · ${r.gender}: ${r.met}/${r.total} (${pct(r)})`,li);
+    const d=el("button","Delete",li);d.type="button";
+    d.onclick=()=>{ if(d.textContent==="Delete"){d.textContent="Tap to confirm";return} records.splice(i,1);persist();render();sync() };
+  });
+}
+$("form").onsubmit=e=>{
+  e.preventDefault();$("ok").textContent="";
+  const t=$("total").value.trim(),m=$("met").value.trim();
+  const fail=(field,msg)=>{$("err").textContent=msg;["total","met"].forEach(i=>$(i).removeAttribute("aria-invalid"));$(field).setAttribute("aria-invalid","true");$(field).focus()};
+  if(!/^\d+$/.test(t)) return fail("total","Enter the group size as a whole number.");
+  if(+t<CONFIG.minGroup) return fail("total",`Groups under ${CONFIG.minGroup} are not recorded, to protect students' privacy.`);
+  if(+t>CONFIG.maxGroup) return fail("total",`Group size cannot be more than ${CONFIG.maxGroup}.`);
+  if(!/^\d+$/.test(m)) return fail("met","Enter how many met the measure (0 or more).");
+  if(+m>+t) return fail("met","This cannot be more than the number of students in the group.");
+  const r={measure:$("measure").value,grade:$("grade").value,gender:$("gender").value,total:+t,met:+m};
+  const i=records.findIndex(x=>same(x,r));
+  if(i<0) records.push(r); else records[i]=r;
+  persist();render();sync();
+  $("ok").textContent=`${i<0?"Saved":"Updated"}: ${label(r.measure)}, ${r.grade}, ${r.gender}.`;
+};
+["measure","grade","gender"].forEach(i=>$(i).onchange=()=>{$("ok").textContent="";sync()});
+$("sample").onclick=()=>{ examples().forEach(x=>{if(!records.some(r=>same(r,x)))records.push(x)});persist();render();sync();$("note").textContent="Examples added to empty groups." };
+$("clear").onclick=e=>{const b=e.target;if(b.textContent==="Clear all"){b.textContent="Tap to clear everything";return}b.textContent="Clear all";records=[];persist();render();sync()};
+$("copy").onclick=()=>{
+  const q=v=>`"${String(v).replace(/"/g,'""')}"`;
+  const csv=["data_type,measure,grade,gender,group_size,met",...records.map(r=>["SIMULATED",label(r.measure),r.grade,r.gender,r.total,r.met].map(q).join(","))].join("\n");
+  const show=()=>{$("csv").hidden=false;$("csv").value=csv;$("csv").select();$("note").textContent="Select the text below and copy it."};
+  navigator.clipboard?navigator.clipboard.writeText(csv).then(()=>$("note").textContent="CSV copied.",show):show();
+};
+render();sync();
+</script>
+</html>
